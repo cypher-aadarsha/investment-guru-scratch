@@ -213,28 +213,33 @@ $(function () {
   function renderTrainingGrid() {
     const $grid = $("#trainingGrid");
     if (!$grid.length || typeof TRAININGS === "undefined") return;
-    // Use fullDescription on trainings page, short description elsewhere
-    const useFullDesc = $grid.data("fulldesc") === true;
-    $grid.html(
-      TRAININGS.map(
-        (t, i) => `
-      <article class="training-card course-card${t.featured ? " featured" : ""}" data-aos="fade-up" data-aos-delay="${i % 3 === 0 ? 0 : i % 3 === 1 ? 80 : 140}">
-        <div class="training-number course-number">${t.number}</div>
-        <div class="training-tag course-tag">${t.tag}</div>
-        <h3>${t.title}</h3>
-        <p>${useFullDesc && t.description ? t.description : t.description}</p>
-        <ul class="full-features">${t.keyFeatures.map((f) => `<li>${f}</li>`).join("")}</ul>
+
+    // Give every delivery mode its own card so the price and format are clear.
+    const cards = TRAININGS.flatMap((training) =>
+      (training.modes && training.modes.length ? training.modes : [{ label: training.modeSummary, value: training.modeSummary, price: training.price }])
+        .map((mode) => ({ training, mode }))
+    );
+
+    $grid.html(cards.map(({ training, mode }, index) => `
+      <article class="training-card course-card" data-aos="fade-up" data-aos-delay="${index % 3 === 0 ? 0 : index % 3 === 1 ? 80 : 140}">
+        <div class="training-number course-number">${training.number}</div>
+        <div class="training-tag course-tag">${training.tag}</div>
+        <h3>${training.title}</h3>
+        <p>${training.description}</p>
+        <ul class="full-features">${training.keyFeatures.map((feature) => `<li>${feature}</li>`).join("")}</ul>
+        <div class="course-mode-label">${mode.label} CLASS</div>
+        <div class="course-mode-meta">
+          <span>${training.duration}</span>
+          <strong class="course-mode-highlight">${mode.label}</strong>
+        </div>
         <div class="training-foot course-foot">
-          <span>${t.duration}</span>
-          <strong>${t.price}</strong>
+          <strong>${mode.price}</strong>
           <div class="card-buttons">
-            <a href="enrollment.html?course=${t.id}" class="btn btn-secondary">Enroll Now</a>
-            <a href="course-description.html?course=${t.id}" class="btn btn-outline">Learn More</a>
+            <a href="enrollment.html?course=${encodeURIComponent(training.id)}&mode=${encodeURIComponent(mode.value)}" class="btn btn-secondary">Enroll Now</a>
+            <a href="course-description.html?course=${encodeURIComponent(training.id)}" class="btn btn-outline">Learn More</a>
           </div>
         </div>
-      </article>`,
-      ).join(""),
-    );
+      </article>`).join(""));
   }
   renderTrainingGrid();
 
@@ -290,12 +295,13 @@ $(function () {
   /* =========================================================
      ENROLLMENT PAGE — dynamic card + dropdown
      ========================================================= */
-  function renderEnrollmentCard(training) {
+  function renderEnrollmentCard(training, selectedMode) {
+    const mode = training.modes.find((item) => item.value === selectedMode) || training.modes[0];
     return `
       <div class="training-card course-card${training.featured ? " featured" : ""}" style="grid-column:auto">
         <div class="training-tag course-tag">${training.tag}</div>
         <h3>${training.title}</h3>
-        <p>${training.duration} &nbsp;•&nbsp; <strong>${training.price}</strong></p>
+        <p><strong>Duration:</strong> ${training.duration}<br><strong>Mode:</strong> ${training.modeSummary}<br><strong>Price:</strong> ${training.price}</p>
         ${training.keyFeatures.length ? `<div class="key-features"><strong>Key Features:</strong>${training.keyFeatures.map((f) => `<p>${f}</p>`).join("")}</div>` : ""}
         <p class="enroll-desc">${training.description}</p>
       </div>`;
@@ -308,6 +314,7 @@ $(function () {
     // Check if a ?course= param was passed from the training cards
     const params = new URLSearchParams(window.location.search);
     const preselect = params.get("course");
+    const preselectMode = params.get("mode");
 
     $select.html(
       TRAININGS.map(
@@ -316,20 +323,30 @@ $(function () {
       ).join(""),
     );
 
-    // Render initial card
-    const initial =
-      TRAININGS.find((t) => t.id === $select.val()) || TRAININGS[0];
-    $("#enrollmentCard").html(
-      `<div class="training-grid course-grid" style="grid-template-columns:1fr;margin-top:35px">${renderEnrollmentCard(initial)}</div>`,
-    );
+    const $modeSelect = $("#courseMode");
+    const $priceInput = $("#coursePrice");
 
-    // Update card on change
-    $select.on("change", function () {
-      const selected =
-        TRAININGS.find((t) => t.id === $(this).val()) || TRAININGS[0];
+    function updateSelectedCourse() {
+      const selected = TRAININGS.find((t) => t.id === $select.val()) || TRAININGS[0];
+      $modeSelect.html(selected.modes.map((mode) =>
+        `<option value="${mode.value}"${mode.value === preselectMode ? " selected" : ""}>${mode.label}</option>`
+      ).join(""));
+      updateEnrollmentCard(selected);
+    }
+
+    function updateEnrollmentCard(training) {
+      const mode = training.modes.find((item) => item.value === $modeSelect.val()) || training.modes[0];
+      if ($priceInput.length) $priceInput.val(mode.price);
       $("#enrollmentCard").html(
-        `<div class="training-grid course-grid" style="grid-template-columns:1fr;margin-top:35px">${renderEnrollmentCard(selected)}</div>`,
+        `<div class="training-grid course-grid" style="grid-template-columns:1fr;margin-top:35px">${renderEnrollmentCard(training, mode.value)}</div>`,
       );
+    }
+
+    updateSelectedCourse();
+    $select.on("change", updateSelectedCourse);
+    $modeSelect.on("change", function () {
+      const selected = TRAININGS.find((t) => t.id === $select.val()) || TRAININGS[0];
+      updateEnrollmentCard(selected);
     });
   }
   populateEnrollDropdown();
